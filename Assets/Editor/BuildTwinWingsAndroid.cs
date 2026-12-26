@@ -3,9 +3,11 @@
 // Generates the same temporary TwinWingPackets Resources the WebGL flow uses,
 // applies the Android player settings, and produces a signed, side-loadable APK.
 using System;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
+// NOTE: System.Diagnostics is deliberately NOT imported - UnityEngine is,
+// and an unqualified Debug would be ambiguous (CS0104). Process types are
+// used fully qualified in RunKeytool below.
 using LastShutter;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
@@ -114,10 +116,13 @@ public static class BuildTwinWingsAndroid
             Debug.LogWarning("TW24_SIGN no keystore found; Unity will use its debug keystore.");
             return;
         }
-        EditorUserBuildSettings.androidKeystoreName = path;
-        EditorUserBuildSettings.androidKeystorePass = pass;
-        EditorUserBuildSettings.androidKeyaliasName = alias;
-        EditorUserBuildSettings.androidKeyaliasPass = pass;
+        // Unity 6 moved the custom keystore from EditorUserBuildSettings to
+        // PlayerSettings.Android (the old properties were removed).
+        PlayerSettings.Android.useCustomKeystore = true;
+        PlayerSettings.Android.keystoreName = path;
+        PlayerSettings.Android.keystorePass = pass;
+        PlayerSettings.Android.keyaliasName = alias;
+        PlayerSettings.Android.keyaliasPass = pass;
         Debug.Log("TW24_SIGN keystore=" + path + " alias=" + alias);
     }
 
@@ -128,7 +133,7 @@ public static class BuildTwinWingsAndroid
         if (!File.Exists(keytool)) keytool = "keytool";
         try
         {
-            var psi = new ProcessStartInfo
+            var psi = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = keytool,
                 Arguments = "-genkeypair -v -keystore \"" + path + "\" -alias " + alias +
@@ -139,7 +144,7 @@ public static class BuildTwinWingsAndroid
                 RedirectStandardError = true,
                 UseShellExecute = false
             };
-            using var process = Process.Start(psi);
+            using var process = System.Diagnostics.Process.Start(psi);
             process?.WaitForExit(60000);
             Debug.Log("TW24_SIGN generated fallback keystore " + path);
         }
