@@ -7,13 +7,6 @@ name: "Android APK — Last Shutter: Twin Wings"
 
 on:
   workflow_dispatch: {}
-  push:
-    branches: [main]
-    paths:
-      - "Assets/**"
-      - "Packages/**"
-      - "ProjectSettings/**"
-      - ".github/workflows/android-build.yml"
 
 concurrency:
   group: android-build-${{ github.ref }}
