@@ -210,15 +210,15 @@ jobs:
               echo "Licensing client: $LIC"
 
               echo "=== [2/3] Activate Personal license (email + password) ==="
-              # NOTE: credentials are passed in the --option=value form on
-              # PURPOSE. The Licensing Client's argument parser (System.
-              # CommandLine) treats any token STARTING with "@" as a response
-              # file directive, so a password that begins with @ breaks the
-              # "--password <value>" form ("Response file not found ..." +
-              # "Required argument missing for option: '--password'"). With
-              # --password=VALUE the token starts with "-", never gets
-              # response-file-expanded, and the value is passed through
-              # verbatim - including leading @ characters.
+              # NOTE: credentials use the --option=value form on purpose.
+              # The Unity.Licensing.Client argument parser (System.CommandLine)
+              # treats any token STARTING with @ as a response-file directive,
+              # so a password beginning with @ breaks the plain
+              # --password VALUE form: the first CI run failed with
+              # "Response file not found" plus "Required argument missing
+              # for option --password". With --password=VALUE the token
+              # starts with "-", is never response-file expanded, and the
+              # value passes through verbatim, including leading @ chars.
               "$LIC" --activate-all --include-personal \
                 --username="$UNITY_EMAIL" --password="$UNITY_PASSWORD"
 
