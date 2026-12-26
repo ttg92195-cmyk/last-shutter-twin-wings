@@ -1,15 +1,39 @@
 name: "Android APK — Last Shutter: Twin Wings"
 
-# Builds the co-op-capable Android APK with the exact Unity version the project
-# pins (6000.7.0f1), IL2CPP + ARM64, landscape, and the same relay protocol as
-# the web build. Requires the one-time UNITY_LICENSE secret (see
-# MOBILE-ANDROID-GUIDE.md). Run it from the Actions tab with "Run workflow".
+# Last Shutter: Twin Wings — Android APK build via GitHub Actions (no GameCI
+# actions).
+#
+# Why not GameCI: GameCI's unity-activate/unity-builder only support two
+# activation strategies - UNITY_LICENSE (a .ulf file) or UNITY_SERIAL (Pro).
+# Unity removed Personal .alf offline activation from license.unity3d.com
+# (Enterprise/Industry seats only) and the Personal .ulf can only be created
+# by Unity Hub, which needs a PC. This project is built phone-only.
+#
+# This workflow instead uses Unity's official Licensing Client directly,
+# which supports Personal activation from email + password alone
+# (UNITY_EMAIL / UNITY_PASSWORD secrets), inside the official unityci editor
+# docker image. No .alf, no .ulf, no serial, no PC needed.
+#
+#   1. Secrets required (Settings -> Secrets and variables -> Actions):
+#        UNITY_EMAIL    - Unity account email
+#        UNITY_PASSWORD - Unity account password
+#   2. Actions tab -> "Android APK — Last Shutter: Twin Wings" -> Run workflow.
+#   3. Download the APK from the run's Artifacts (LastShutter-TwinWings-APK).
+#
+# The build runs BuildTwinWingsAndroid.BuildAndroid
+# (Assets/Editor/BuildTwinWingsAndroid.cs): IL2CPP, ARM64, minSdk 26,
+# landscape, INTERNET permission, mall packets bundled into Resources from
+# StreamingAssets, output at build/Android/LastShutter-TwinWings.apk.
+#
+# The APK is signed with a self-signed keystore cached between runs (so later
+# builds install as updates over earlier ones). A release keystore is required
+# later for Google Play.
 
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
 
 concurrency:
-  group: android-build-${{ github.ref }}
+  group: build-android
   cancel-in-progress: true
 
 jobs:
@@ -17,26 +41,108 @@ jobs:
     name: Build APK (IL2CPP · ARM64)
     runs-on: ubuntu-latest
     steps:
-      - name: Free runner disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
-          df -h /
+      # This project is ~0.5 GB but imports to a multi-GB Library, and the
+      # unityci editor image itself is ~8 GB extracted. The runner SSD starts
+      # with ~14 GB free. Remove preinstalled toolchains to make room.
+      # swap-storage stays: IL2CPP linking is memory hungry. No Docker actions
+      # are used in this job, so the docker-images cleanup is safe here.
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          docker-images: true
+          large-packages: true
+          swap-storage: false
 
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
           fetch-depth: 1
           lfs: false
 
-      - name: Check UNITY_LICENSE secret
+      # Best-effort cache of the Unity import cache. A failed cache save
+      # only costs build time.
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: Library
+          key: Library-Android-6000.7.0f1
+          restore-keys: |
+            Library-Android-
+
+      # Gradle dependency cache: the final Gradle stage re-downloads the whole
+      # Android Gradle Plugin toolchain (~200 MB) from Maven Central on every
+      # run. Caching it removes that network download entirely from every
+      # build after the first successful one (and speeds the build up too).
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: gradle-home
+          key: gradle-android-deps-unity6000.7.0f1-v1
+          restore-keys: |
+            gradle-android-deps-
+
+      # GitHub-hosted runner IPs are shared and get rate-limited by Maven
+      # Central's CDN (HTTP 429 "Too Many Requests" from repo.maven.apache.org
+      # / plugins.gradle.org). Install a Gradle init script that adds Google's
+      # read-only mirror of Maven Central to every project (buildscript +
+      # dependencies). Repos declared by Unity's generated Gradle projects stay
+      # in place as fallback and Gradle automatically falls through to them
+      # when the mirror misses an artifact (e.g. google()-only artifacts like
+      # com.android.tools.build:gradle). GRADLE_USER_HOME is redirected into
+      # the mounted folder below so the Gradle run inside the docker container
+      # picks the init script up.
+      - name: Install Gradle mirror init script (fixes HTTP 429)
         run: |
-          if [ -z "${{ secrets.UNITY_LICENSE }}" ]; then
-            echo "::error::UNITY_LICENSE secret is not set yet."
-            echo "Run the 'One-time: Request Unity Activation File (.alf)' workflow first,"
-            echo "convert the .alf at https://license.unity3d.com/manual, then paste the"
-            echo ".ulf file contents into the UNITY_LICENSE repository secret."
-            echo "See MOBILE-ANDROID-GUIDE.md for the full phone-only walkthrough."
+          mkdir -p "$PWD/gradle-home/init.d"
+          cat > "$PWD/gradle-home/init.d/twinwings-mirror.gradle" <<'GRADLE_INIT'
+          // Twin Wings CI: Maven Central / plugins.gradle.org rate-limit shared
+          // CI IPs with HTTP 429. Google's mirror of Maven Central is reliable
+          // from GitHub runners; Gradle falls through to the original repos
+          // for anything the mirror does not have.
+          //
+          // Do NOT add third-party public mirrors (e.g. Aliyun) here. Gradle
+          // treats HTTP 5xx from a repository as a hard resolution failure
+          // instead of falling through to the next repository, so one
+          // transient 502 kills the whole build. google() + mavenCentral()
+          // from the Unity template plus Google's Maven Central mirror cover
+          // every artifact the generated project needs.
+          def centralMirror = 'https://maven-central.storage-download.googleapis.com/maven2'
+          allprojects {
+              buildscript {
+                  repositories {
+                      maven { url centralMirror }
+                  }
+              }
+              repositories {
+                  maven { url centralMirror }
+              }
+          }
+          GRADLE_INIT
+          echo "Gradle init script installed:"
+          cat "$PWD/gradle-home/init.d/twinwings-mirror.gradle"
+
+      - name: Verify secrets
+        run: |
+          if [ -z "$UNITY_EMAIL" ]; then
+            echo "##[error]UNITY_EMAIL secret is missing."
+            echo "Add it under Settings -> Secrets and variables -> Actions."
             exit 1
           fi
+          if [ -z "$UNITY_PASSWORD" ]; then
+            echo "##[error]UNITY_PASSWORD secret is missing."
+            echo "Add it under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+          echo "UNITY_EMAIL and UNITY_PASSWORD are set."
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
 
       - name: Restore signing keystore
         id: keystore
@@ -55,25 +161,76 @@ jobs:
             -storepass lastshutter2026 -keypass lastshutter2026 \
             -dname "CN=Last Shutter Twin Wings, OU=Game, O=Risterz, L=Kuala Lumpur, C=MY"
 
+      # Direct build inside the official unityci editor image:
+      #   1. Activate the Personal license with the Unity Licensing Client
+      #      (email + password only - no .ulf, no serial).
+      #   2. Run the editor with the BuildTwinWingsAndroid.BuildAndroid
+      #      method to produce build/Android/LastShutter-TwinWings.apk.
       - name: Build Android APK
-        uses: game-ci/unity-builder@v6
+        timeout-minutes: 180
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          TW_KEYSTORE_PATH: ${{ github.workspace }}/tw-keystore/twinwings.keystore
-          TW_KEYSTORE_PASS: lastshutter2026
-          TW_KEYSTORE_ALIAS: twinwings
-        with:
-          targetPlatform: Android
-          buildMethod: BuildTwinWingsAndroid.BuildAndroid
-          buildsPath: build
-          androidExportType: androidPackage
+        run: |
+          set -euo pipefail
+          IMAGE="unityci/editor:ubuntu-6000.7.0f1-android-4"
+          echo "Pulling editor image: $IMAGE"
+          docker pull "$IMAGE"
+
+          docker run --rm \
+            -v "$PWD":/project \
+            -v "$PWD/gradle-home":/gradle-home \
+            -w /project \
+            -e UNITY_EMAIL \
+            -e UNITY_PASSWORD \
+            -e TW_KEYSTORE_PATH=/project/tw-keystore/twinwings.keystore \
+            -e TW_KEYSTORE_PASS=lastshutter2026 \
+            -e TW_KEYSTORE_ALIAS=twinwings \
+            -e GRADLE_USER_HOME=/gradle-home \
+            -e HOME=/root \
+            "$IMAGE" \
+            /bin/bash -ec '
+              set -o pipefail
+
+              echo "=== [1/3] Locate Unity Licensing Client ==="
+              LIC="$(find /opt -name "Unity.Licensing.Client" -not -name "*.config" 2>/dev/null | head -n 1 || true)"
+              if [ -z "$LIC" ]; then
+                for CAND in \
+                  /opt/unity/Editor/Unity.Licensing.Client \
+                  /opt/unity/Editor/Data/Resources/LicensingClient/Unity.Licensing.Client \
+                  /opt/unity/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client; do
+                  [ -e "$CAND" ] && LIC="$CAND" && break
+                done
+              fi
+              if [ -z "$LIC" ]; then
+                echo "##[error]Unity.Licensing.Client not found - searching whole fs:"
+                find / \( -iname "*Licensing*" \) -not -path "/proc/*" 2>/dev/null | head -30
+                exit 1
+              fi
+              echo "Licensing client: $LIC"
+
+              echo "=== [2/3] Activate Personal license (email + password) ==="
+              "$LIC" --activate-all --include-personal \
+                --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
+
+              echo "=== [3/3] Build Android APK ==="
+              UNITY_BIN="$(command -v unity-editor || echo /opt/unity/Editor/Unity)"
+              echo "Editor binary: $UNITY_BIN"
+              WRAP=""
+              command -v xvfb-run >/dev/null 2>&1 && WRAP="xvfb-run -a"
+              # shellcheck disable=SC2086
+              $WRAP "$UNITY_BIN" \
+                -batchmode -nographics \
+                -projectPath /project \
+                -buildTarget Android \
+                -executeMethod BuildTwinWingsAndroid.BuildAndroid \
+                -logFile /dev/stdout
+            '
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: LastShutter-TwinWings-APK
           path: build/Android/*.apk
-          retention-days: 14
           if-no-files-found: error
+          retention-days: 14

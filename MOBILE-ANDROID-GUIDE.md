@@ -2,12 +2,15 @@
 
 **v24 · Co-op ပါဝင်သော Android APK · PC မလိုဘဲ ဖုန်းဖြင့်သီးသန့် အလုပ်လုပ်နိုင်သည်**
 
-ဤလမ်းညွှန်တွင် PC မရှိဘဲ ဖုန်း browser ဖြင့်သီးသန့် အလုပ်လုပ်နိုင်သည့် အဆင့်များကို ဖော်ပြထားသည်။ GitHub Actions သည် Unity 6000.7.0f1 (Windows build အတွက် အသုံးပြုသော version အတူတူပင်) ဖြင့် APK ကို build ပေးမည်။
+ဤလမ်းညွှန်တွင် PC မရှိဘဲ ဖုန်း browser ဖြင့်သီးသန့် အလုပ်လုပ်နိုင်သည့် အဆင့်များကို ဖော်ပြထားသည်။ GitHub Actions သည် Unity 6000.7.0f1 (project က pin ထားသည့် version အတူတူပင်) ဖြင့် APK ကို build ပေးမည်။
+
+> **နည်းလမ်း အသစ် (2026-12)** — Unity က license.unity3d.com တွင် Personal `.alf` offline activation ကို ဖျက်သိမ်းလိုက်သဖြင့် `.alf → .ulf → UNITY_LICENSE` နည်းလမ်းဟောင်းကို မသုံးတော့ပါ။ workflow အသစ်က GameCI action များကို ကျော်ပြီး Unity ရဲ့ official **Licensing Client** ကို unityci editor docker image ထဲမှာ တိုက်ရိုက် run ကာ `UNITY_EMAIL` / `UNITY_PASSWORD` secret နှစ်ခုဖြင့် Personal license ကို activate လုပ်ပါသည် — `.ulf` မလို · serial မလို · PC မလိုပါ။
 
 ## ဘာတွေ ပြောင်းလဲထားလဲ (Developer notes)
 
 | အပိုင်း | အလုပ်လုပ်ပုံ |
 |---|---|
+| License | GameCI မသုံးတော့ပါ — official `Unity.Licensing.Client --activate-all --include-personal` ကို `unityci/editor:ubuntu-6000.7.0f1-android-4` image ထဲမှာ တိုက်ရိုက် run သည် ( UNITY_EMAIL / UNITY_PASSWORD only ) |
 | Networking | `CoopNetClient` တွင် ရှိပြီးသား native `ClientWebSocket` path (Editor test panel အတွက် ရေးထားသည့် `NativeSocket`) ကို Android အထိ ချဲ့ထားသည် — Cloudflare relay protocol (Wire 22) အပြောင်းအလဲ မရှိ |
 | Lobby | အတွင်းပိုင်း lobby sheet (အမည်၊ character, Solo/Create/Join, endings 0/4, language, graphics quality, server) — browser lobby အစား |
 | Touch controls | `TouchHud24.cs` — touch.js (v19-v23) ၏ native ပုံစံ: joystick, look-drag, mode/flags pill များ, Tools tray, Mark ghost, objective bar, field notes panel |
@@ -16,35 +19,19 @@
 | Quality | `TwinWebQuality` v22 preset (Smooth/Balanced/Detail) + adaptive frame policy အလုပ်လုပ်သည် |
 | Settings | IL2CPP, ARM64, minSdk 26, landscape, INTERNET permission, self-signed keystore |
 
-## အဆင့် ၁ — Unity Activation File ယူခြင်း (တစ်ကြိမ်သာ)
+## အဆင့် ၁ — Secrets ထည့်ခြင်း (တစ်ကြိမ်သာ)
 
-1. ဖုန်း browser ဖြင့် ဤ repo ကို ဖွင့်ပါ → **Actions** tab
-2. ဘယ်ဘက်စာရင်းတွင် **"One-time: Request Unity Activation File (.alf)"** ကို နှိပ်ပါ
-3. **Run workflow** → **Run workflow** (branch default အတိုင်း) နှိပ်ပါ
-4. Run ပြီးရုံး (~2 မိနစ်) → run ကို နှိပ် → **Artifacts** အောက်မှ **UnityActivationFile** ကို download လုပ်ပါ
-5. Zip ကို ဖွင့်ပါ → `Unity_lic.alf` ဖိုင် ရပါမည် (ဖုန်း Files app တွင်)
+1. Unity ID မရှိသေးပါက https://id.unity.com တွင် **အခမဲ့** register လုပ်ပါ (Personal license အခမဲ့)
+2. GitHub repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**
+3. Name — `UNITY_EMAIL` · Secret — Unity account email → **Add secret**
+4. ထပ်လုပ် — Name — `UNITY_PASSWORD` · Secret — Unity account password → **Add secret**
 
-> Unity ID မရှိသေးပါက https://id.unity.com တွင် **အခမဲ့** register လုပ်ပါ။ Personal license မှာ အခမဲ့ဖြစ်သည်။
+> ဤ repo တွင် secret နှစ်ခုလုံး ထည့်ပြီးသားဖြစ်ပါသည် — အဆင့် ၁ ကို ထပ်လုပ်စရာ မလိုတော့ပါ။
 
-## အဆင့် ၂ — .alf ကို .ulf အဖြစ် ပြောင်းခြင်း (တစ်ကြိမ်သာ)
-
-1. ဖုန်း browser ဖြင့် **https://license.unity3d.com/manual** ကို ဖွင့်ပါ
-2. Unity account ဖြင့် sign in လုပ်ပါ
-3. **Browse** → `Unity_lic.alf` ကို upload လုပ်ပါ
-4. License အမျိုးအစား — **Personal** ကို ရွေးပါ (survey မေးပါက ဖြေပါ)
-5. `Unity_v6000.x.xxxx.ulf` ဖိုင်ကို download လုပ်ပါ
-
-## အဆင့် ၃ — UNITY_LICENSE secret ထည့်ခြင်း (တစ်ကြိမ်သာ)
-
-1. `.ulf` ဖိုင်ကို ဖုန်း text editor (ဥပမာ — Files app မှ "Open as text", ဒါမှမဟုတ် Google Play မှ အခမဲ့ text editor) ဖြင့် ဖွင့်ပါ
-2. ဖိုင်၏ **content အားလုံး** (XML အစမှ အဆုံး) ကို copy လုပ်ပါ
-3. GitHub repo → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**
-4. Name — `UNITY_LICENSE` · Secret — paste လုပ်ပါ → **Add secret**
-
-## အဆင့် ၄ — APK Build လုပ်ခြင်း
+## အဆင့် ၂ — APK Build လုပ်ခြင်း
 
 1. **Actions** tab → **"Android APK — Last Shutter: Twin Wings"** → **Run workflow**
-2. Build က **30-60 မိနစ်** ကြာမည် (Unity + IL2CPP compile)
+2. ပထမ build က **45-90 မိနစ်** ခန့်ကြာမည် (docker image pull + asset import + IL2CPP compile); နောက် build များက Library/Gradle cache ကြောင့် ပိုမြန်မည်
 3. အောင်မြင်ရင် run ထဲမှ **Artifacts** → **LastShutter-TwinWings-APK** download
 4. Zip ဖွင့် → `LastShutter-TwinWings.apk` → ဖွင့် install လုပ်ပါ
    - "Install unknown apps" permission တောင်းပါက Chrome/Files app အတွက် ခွင့်ပြုပါ
@@ -65,10 +52,10 @@
 
 | ပြဿနာ | ဖြေရှင်းနည်း |
 |---|---|
-| Activation workflow မေးခွန်း — `.alf` မရ | `unity-activation.log` ကို ဖတ်ပါ; ပြန် Run ကြိုးစားပါ |
-| license.unity3d.com မှာ အမှား | Unity ID နဲ့ sign-in မှန်မှန်လုပ်ပါ; .alf ဖိုင် download ကြောင်း ပြန်စစ်ပါ |
-| Build မှာ "UNITY_LICENSE secret is not set" | အဆင့် ၃ ကို ပြန်လုပ်ပါ (secret name မှားလျင် ပြင်ပါ) |
-| Build မှာ license အမှား | `.ulf` content အားလုံး paste လုပ်ထားလား ပြန်စစ်ပါ; Unity license pages limit (၃ machine/၄၈ နာရီ) ကျော်နေလျင် Unity ID မှ ဖျက်ပြီး ပြန်လုပ်ပါ |
+| "UNITY_EMAIL / UNITY_PASSWORD secret is missing" | Settings → Secrets → Actions တွင် name မှန်မှန် (စာလုံးအကြီး) ထည့်ပါ |
+| Licensing Client activate မှား | Run log ထဲမှာ "Activate Personal license" အပိုင်းကို ဖတ်ပါ — email/password မှန်လား ပြန်စစ်ပါ |
+| "Unity.Licensing.Client not found" | docker image tag နဲ့ Unity version ကိုက်မှန်း စစ်ပါ (ubuntu-6000.7.0f1-android-4) |
+| HTTP 429 build error | Gradle mirror init script ပါလာမှန်း Run log မှာ စစ်ပါ — ပြီးသားဖြစ်သင့်သည် |
 | Install မရ | "Install unknown apps" ခွင့်ပြုပါ; Android 8.0+ (API 26+) လိုအပ်သည် |
 | Update install မရ | Signature ပြောင်းနေလျင် အရင် APK ဖျက်ပြီး ပြန် install လုပ်ပါ |
 
