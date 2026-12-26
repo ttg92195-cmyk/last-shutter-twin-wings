@@ -210,8 +210,17 @@ jobs:
               echo "Licensing client: $LIC"
 
               echo "=== [2/3] Activate Personal license (email + password) ==="
+              # NOTE: credentials are passed in the --option=value form on
+              # PURPOSE. The Licensing Client's argument parser (System.
+              # CommandLine) treats any token STARTING with "@" as a response
+              # file directive, so a password that begins with @ breaks the
+              # "--password <value>" form ("Response file not found ..." +
+              # "Required argument missing for option: '--password'"). With
+              # --password=VALUE the token starts with "-", never gets
+              # response-file-expanded, and the value is passed through
+              # verbatim - including leading @ characters.
               "$LIC" --activate-all --include-personal \
-                --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
+                --username="$UNITY_EMAIL" --password="$UNITY_PASSWORD"
 
               echo "=== [3/3] Build Android APK ==="
               UNITY_BIN="$(command -v unity-editor || echo /opt/unity/Editor/Unity)"
