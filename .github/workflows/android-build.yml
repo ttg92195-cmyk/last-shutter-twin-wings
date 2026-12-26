@@ -178,6 +178,7 @@ jobs:
           docker pull "$IMAGE"
 
           docker run --rm \
+            --shm-size=2048m \
             -v "$PWD":/project \
             -v "$PWD/gradle-home":/gradle-home \
             -w /project \
