@@ -228,13 +228,47 @@ jobs:
               echo "Editor binary: $UNITY_BIN"
               WRAP=""
               command -v xvfb-run >/dev/null 2>&1 && WRAP="xvfb-run -a"
-              # shellcheck disable=SC2086
-              $WRAP "$UNITY_BIN" \
+
+              # CI heartbeat: every 5 minutes print the UTC wall clock plus the
+              # Unity-related processes still alive, so a long silent IL2CPP /
+              # shader / Gradle phase is distinguishable from a dead editor
+              # directly in the Actions log. No single quotes allowed in this
+              # whole inner script (it is one single-quoted shell string).
+              (
+                while true; do
+                  sleep 300
+                  echo "TW24_HEARTBEAT $(date -u "+%Y-%m-%dT%H:%M:%SZ")"
+                  ps -eo etimes,comm --no-headers | grep -E "Unity|ShaderComp|Il2Cpp|il2cpp|clang|Bee|dotnet|java" | sort -rn | head -12 | sed "s/^/TW24_PROC /"
+                done
+              ) &
+              HB_PID=$!
+              trap "kill $HB_PID 2>/dev/null || true" EXIT
+
+              RC=0
+              # -quit is REQUIRED: without it the editor idles forever after
+              # executeMethod succeeds (Build #6 produced the APK at 12:03Z,
+              # then sat idle with no output until the 180-minute timeout).
+              # The inner timeout is a safety net one notch below the 180m
+              # step timeout so the Bee log dump below still gets to run.
+              timeout -k 3m 160m $WRAP "$UNITY_BIN" \
                 -batchmode -nographics \
                 -projectPath /project \
                 -buildTarget Android \
                 -executeMethod BuildTwinWingsAndroid.BuildAndroid \
-                -logFile /dev/stdout
+                -quit \
+                -logFile /dev/stdout || RC=$?
+
+              kill "$HB_PID" 2>/dev/null || true
+
+              echo "Unity exit code: $RC"
+              if [ "$RC" -ne 0 ]; then
+                echo "=== Unity failed; tail of Bee / IL2CPP / Gradle logs ==="
+                find Library/Bee -name "*.log" -size +0c 2>/dev/null | head -8 | while read -r F; do
+                  echo "--- $F ---"
+                  tail -n 40 "$F"
+                done
+                exit "$RC"
+              fi
             '
 
       - name: Upload APK artifact

@@ -26,6 +26,10 @@ public static class BuildTwinWingsAndroid
 
     public static void BuildAndroid()
     {
+        // First line on purpose: proves in the CI log that -executeMethod was
+        // reached at all (Build #6 silence was indistinguishable from a hang).
+        Debug.Log("TW24_ENTER BuildAndroid batch=" + Application.isBatchMode +
+            " target=" + EditorUserBuildSettings.activeBuildTarget);
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
             throw new Exception("Twin Wings Android build must run with -buildTarget Android.");
         if (!File.Exists(Scene)) throw new Exception("Missing " + Scene);
