@@ -43,6 +43,9 @@ namespace LastShutter
         static int Requested22(){
 #if UNITY_WEBGL && !UNITY_EDITOR
             return MobileFramePolicy20.Valid22(TW22_QualityRead());
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            // Same per-origin key the DOM quality card uses (ls.mobile.quality.v22).
+            return MobileFramePolicy20.Valid22(PlayerPrefs.GetInt("ls.mobile.quality.v22",1));
 #else
             return 1;
 #endif
@@ -159,7 +162,7 @@ namespace LastShutter
             return Prefix + key.Replace('.', '_');
         }
 
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if (UNITY_WEBGL || UNITY_ANDROID) && !UNITY_EDITOR
         static TextAsset Packet(string relative)
         {
             var packet = Resources.Load<TextAsset>(ResourceKey(relative));
@@ -180,6 +183,7 @@ namespace LastShutter
         internal static bool SmallPrint(string relative) =>
             Resources.Load<TextAsset>(ResourceKey(relative)) is TextAsset art && art.bytes.Length < 1048576;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void BrowserDefaults()
         {
@@ -199,6 +203,28 @@ namespace LastShutter
                 pipeline.renderScale = TwinWebQuality.Low ? .60f : .9f;
             }
         }
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void PhoneDefaults()
+        {
+            TwinWebQuality.Select();
+            Application.runInBackground = true;
+            Application.targetFrameRate = TwinWebQuality.PhoneTarget20;
+            Debug.Log("TW24_PHONE low="+(TwinWebQuality.Low?1:0)+" target="+Application.targetFrameRate);
+            // The Android back gesture reports KeyCode.Escape; keep it as the in-game pause
+            // shortcut and never let it leave the app from inside a shift.
+            Input.backButtonLeavesApp = false;
+            var pipeline = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as
+                UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if (pipeline != null)
+            {
+                pipeline.additionalLightsShadowmapResolution = 1024;
+                pipeline.msaaSampleCount = 1;
+                pipeline.shadowDistance = TwinWebQuality.Low ? 0f : 23f;
+                pipeline.renderScale = TwinWebQuality.Low ? .60f : .9f;
+            }
+        }
+#endif
 #else
         internal static Stream OpenPacket(string relative) =>
             File.OpenRead(Path.Combine(Application.streamingAssetsPath, relative));

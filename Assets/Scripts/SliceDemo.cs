@@ -106,8 +106,10 @@ namespace LastShutter
                 view.allowHDR = true;
                 view.allowMSAA = true;
                 view.GetUniversalAdditionalCameraData().renderPostProcessing = true;
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if UNITY_WEBGL || UNITY_ANDROID
+#if !UNITY_EDITOR
                 TwinWebQuality.MainCamera(view);
+#endif
 #endif
                 view.gameObject.AddComponent<AudioListener>();
                 var volume = Child("Night shift | optical grade", transform, Vector3.zero).AddComponent<Volume>();
@@ -447,8 +449,10 @@ namespace LastShutter
             TickLastCall23();
             TwRead21();
             if (reloading || stage == Stage.Fault) return;
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if UNITY_WEBGL || UNITY_ANDROID
+#if !UNITY_EDITOR
             TwinWebQuality.Resize();
+#endif
 #endif
             if (duo != null) { CoopUpdate(); PaintWinchGrip(); return; }
             if (!CoopNetClient.AllowGameplay) return;

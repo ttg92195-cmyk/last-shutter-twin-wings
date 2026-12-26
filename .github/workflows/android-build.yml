@@ -1,0 +1,86 @@
+name: "Android APK — Last Shutter: Twin Wings"
+
+# Builds the co-op-capable Android APK with the exact Unity version the project
+# pins (6000.7.0f1), IL2CPP + ARM64, landscape, and the same relay protocol as
+# the web build. Requires the one-time UNITY_LICENSE secret (see
+# MOBILE-ANDROID-GUIDE.md). Run it from the Actions tab with "Run workflow".
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - "Assets/**"
+      - "Packages/**"
+      - "ProjectSettings/**"
+      - ".github/workflows/android-build.yml"
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  buildAndroid:
+    name: Build APK (IL2CPP · ARM64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
+          df -h /
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          lfs: false
+
+      - name: Check UNITY_LICENSE secret
+        run: |
+          if [ -z "${{ secrets.UNITY_LICENSE }}" ]; then
+            echo "::error::UNITY_LICENSE secret is not set yet."
+            echo "Run the 'One-time: Request Unity Activation File (.alf)' workflow first,"
+            echo "convert the .alf at https://license.unity3d.com/manual, then paste the"
+            echo ".ulf file contents into the UNITY_LICENSE repository secret."
+            echo "See MOBILE-ANDROID-GUIDE.md for the full phone-only walkthrough."
+            exit 1
+          fi
+
+      - name: Restore signing keystore
+        id: keystore
+        uses: actions/cache@v4
+        with:
+          path: tw-keystore
+          key: tw-android-keystore-v1
+
+      - name: Create self-signed keystore (first run only)
+        if: steps.keystore.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p tw-keystore
+          keytool -genkeypair -v \
+            -keystore tw-keystore/twinwings.keystore \
+            -alias twinwings -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass lastshutter2026 -keypass lastshutter2026 \
+            -dname "CN=Last Shutter Twin Wings, OU=Game, O=Risterz, L=Kuala Lumpur, C=MY"
+
+      - name: Build Android APK
+        uses: game-ci/unity-builder@v6
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          TW_KEYSTORE_PATH: ${{ github.workspace }}/tw-keystore/twinwings.keystore
+          TW_KEYSTORE_PASS: lastshutter2026
+          TW_KEYSTORE_ALIAS: twinwings
+        with:
+          targetPlatform: Android
+          buildMethod: BuildTwinWingsAndroid.BuildAndroid
+          buildsPath: build
+          androidExportType: androidPackage
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LastShutter-TwinWings-APK
+          path: build/Android/*.apk
+          retention-days: 14
+          if-no-files-found: error

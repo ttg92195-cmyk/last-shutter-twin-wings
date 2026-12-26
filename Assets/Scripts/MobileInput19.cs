@@ -16,6 +16,11 @@ namespace LastShutter {
 #if UNITY_WEBGL && !UNITY_EDITOR
    if(lastFrame==Time.frameCount)return;
    lastFrame=Time.frameCount; TW19_ReadInput(out sample);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+   if(lastFrame==Time.frameCount)return;
+   lastFrame=Time.frameCount;
+   TouchHud24.Sample(out bool enabled,out sample.held,out sample.down,out sample.x,out sample.z,out sample.yaw,out sample.pitch);
+   sample.enabled=enabled?1:0;
 #endif
   }
   internal static bool Active { get { Read();return sample.enabled!=0; } }
@@ -23,6 +28,10 @@ namespace LastShutter {
 #if UNITY_WEBGL && !UNITY_EDITOR
    if(!Active){prevMode=prevFlags=-1;return;}
    if(mode!=prevMode||flags!=prevFlags){TW19_SetView(mode,flags);prevMode=mode;prevFlags=flags;}
+#elif UNITY_ANDROID && !UNITY_EDITOR
+   TouchHud24.SetView(mode,flags);
+#else
+   if(Active){prevMode=prevFlags=-1;}
 #endif
   }
   static int Bit(KeyCode k){

@@ -1,0 +1,35 @@
+name: "One-time: Request Unity Activation File (.alf)"
+
+# Run this ONCE from the Actions tab ("Run workflow"), download the
+# UnityActivationFile artifact, convert it at https://license.unity3d.com/manual
+# into a .ulf, then paste the .ulf contents into the UNITY_LICENSE secret.
+# Full phone-only walkthrough: MOBILE-ANDROID-GUIDE.md
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  requestActivation:
+    name: Request manual activation file
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request Unity manual activation file
+        run: |
+          set -e
+          docker run --rm \
+            -v "${{ github.workspace }}:/project" \
+            -w /project \
+            --entrypoint bash \
+            unityci/editor:ubuntu-6000.7.0f1-android-4 \
+            -c 'xvfb-run -a unity-editor -batchmode -nographics -quit \
+                 -logFile /project/unity-activation.log \
+                 -createManualActivationFile || true
+                ls -la /project/*.alf 2>/dev/null || { echo "::error::No Unity_lic.alf produced. See unity-activation.log"; tail -50 /project/unity-activation.log; exit 1; }'
+      - name: Upload activation file
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityActivationFile
+          path: |
+            Unity_lic.alf
+            unity-activation.log
+          if-no-files-found: error

@@ -9,7 +9,7 @@ using UnityEngine.Scripting;
 #if UNITY_WEBGL && !UNITY_EDITOR
 using System.Runtime.InteropServices;
 #endif
-#if UNITY_EDITOR
+#if UNITY_EDITOR || (UNITY_ANDROID && !UNITY_EDITOR)
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Threading;
@@ -33,6 +33,19 @@ namespace LastShutter
         public static string LocalName => self ? self.NameFor(self.host) : L10n.T("Guard 1", "Pengawal 1");
         public static string RemoteName => self ? self.NameFor(!self.host) : L10n.T("Guard 2", "Pengawal 2");
         public static bool AllowGameplay => !self || self.active || !self.inLobby;
+        // The native Android lobby sheet owns this; the browser page and the
+        // editor test panel manage their own lobby visibility.
+        internal static bool AndroidLobbyVisible
+        {
+            get
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                return !self || self.lobbyWanted;
+#else
+                return false;
+#endif
+            }
+        }
         public static RemoteGuardAvatar Peer => self ? self.peer : null;
         internal static RemoteGuardAvatar LocalBody => self ? self.localGuard : null;
         public static event Action Started, Stopped, SyncRequired;
@@ -64,7 +77,7 @@ namespace LastShutter
             public string code;
             public Profile profile;
             public int build = RoomBuild;
-#if UNITY_EDITOR
+#if UNITY_EDITOR || (UNITY_ANDROID && !UNITY_EDITOR)
             // WebGL adds the independently loaded lobby revision in the browser.
             public int lobbyBuild = RoomBuild;
 #endif
@@ -92,6 +105,7 @@ namespace LastShutter
 
         const string Alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         const string MutedPref = "LastShutter.AudioMuted";
+        const string EndingsPref = "LastShutter.Endings.v1";
         readonly Queue<string> inbox = new Queue<string>();
         readonly Pose local = new Pose();
         Profile requested;
@@ -127,7 +141,7 @@ namespace LastShutter
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
-#if UNITY_WEBGL || UNITY_EDITOR
+#if UNITY_WEBGL || UNITY_EDITOR || (UNITY_ANDROID && !UNITY_EDITOR)
             if (!self && UnityEngine.Object.FindAnyObjectByType<SliceDemo>())
                 new GameObject("LastShutterNet").AddComponent<CoopNetClient>();
 #endif
@@ -140,6 +154,14 @@ namespace LastShutter
             DontDestroyOnLoad(gameObject);
 #if UNITY_WEBGL && !UNITY_EDITOR
             inLobby = LSNet_HasLobby() != 0;
+            Application.runInBackground = true;
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            // No DOM lobby: the in-app sheet owns the room state from launch.
+            inLobby = true;
+            lobbyWanted = true;
+            androidName = PlayerPrefs.GetString("LastShutter.Name.v1", "");
+            androidFemale = PlayerPrefs.GetString("LastShutter.Character.v1", "male") == "female";
+            androidEndpoint = PlayerPrefs.GetString("LastShutter.Endpoint.v1", DefaultEndpoint);
             Application.runInBackground = true;
 #endif
         }
@@ -159,6 +181,32 @@ namespace LastShutter
                 editorStatus = kind == "left" ? value : kind + "  " + value;
                 editorLobby = kind != "playing" && kind != "solo";
                 if (kind == "left") editorLobby = inLobby = true;
+            }
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            // Drive the in-app lobby sheet with the same state kinds the DOM lobby receives.
+            switch (kind)
+            {
+                case "left":
+                    lobbyWanted = true;
+                    androidNotice = value;
+                    break;
+                case "solo":
+                case "playing":
+                    lobbyWanted = false;
+                    androidNotice = "";
+                    break;
+                case "room":
+                case "ready":
+                    androidRoom = value;
+                    androidNotice = "";
+                    break;
+                case "waiting":
+                    androidNotice = "waiting";
+                    break;
+                case "rematch":
+                    lobbyWanted = true;
+                    androidNotice = "rematch";
+                    break;
             }
 #endif
         }
@@ -292,9 +340,9 @@ namespace LastShutter
             lastHeard = Time.realtimeSinceStartupAsDouble;
 #if UNITY_WEBGL && !UNITY_EDITOR
             LSNet_Connect(endpoint);
-#elif UNITY_EDITOR
-            editorSocket = new EditorSocket();
-            editorSocket.Connect(uri);
+#elif UNITY_EDITOR || (UNITY_ANDROID && !UNITY_EDITOR)
+            netSocket = new NativeSocket();
+            netSocket.Connect(uri);
 #else
             OnNetClose("Online shifts are available on the web.");
 #endif
@@ -311,7 +359,7 @@ namespace LastShutter
             {
                 string build = RoomBuild.ToString(CultureInfo.InvariantCulture);
                 string stamp = ",\"build\":" + build;
-#if UNITY_EDITOR
+#if UNITY_EDITOR || (UNITY_ANDROID && !UNITY_EDITOR)
                 stamp += ",\"lobbyBuild\":" + build;
 #endif
                 Raw((host ? "{\"type\":\"CREATE_ROOM\"" :
@@ -365,8 +413,8 @@ namespace LastShutter
             if (!connected || closeReason != null) return;
 #if UNITY_WEBGL && !UNITY_EDITOR
             LSNet_Send(text);
-#elif UNITY_EDITOR
-            editorSocket?.Send(text);
+#elif UNITY_EDITOR || (UNITY_ANDROID && !UNITY_EDITOR)
+            netSocket?.Send(text);
 #endif
         }
 
@@ -380,6 +428,16 @@ namespace LastShutter
                 self.reloading || self.closeReason != null) return;
             if (unlockMask == 1 || unlockMask == 2 || unlockMask == 5 || unlockMask == 6 || unlockMask == 8 || unlockMask == 12)
                 LSNet_State("ending-earned", unlockMask.ToString(CultureInfo.InvariantCulture));
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            // The browser lobby keeps this in localStorage; the app stores the same
+            // bitmask in PlayerPrefs so the lobby sheet shows identical 0/4 progress.
+            if (!Active || !self.connected || self.solo || self.inLobby ||
+                self.reloading || self.closeReason != null) return;
+            if (unlockMask == 1 || unlockMask == 2 || unlockMask == 5 || unlockMask == 6 || unlockMask == 8 || unlockMask == 12)
+            {
+                PlayerPrefs.SetInt(EndingsPref, PlayerPrefs.GetInt(EndingsPref, 0) | unlockMask);
+                PlayerPrefs.Save();
+            }
 #endif
         }
 
@@ -605,9 +663,9 @@ namespace LastShutter
             inbox.Clear();
 #if UNITY_WEBGL && !UNITY_EDITOR
             LSNet_Close();
-#elif UNITY_EDITOR
-            editorSocket?.Dispose();
-            editorSocket = null;
+#elif UNITY_EDITOR || (UNITY_ANDROID && !UNITY_EDITOR)
+            netSocket?.Dispose();
+            netSocket = null;
 #endif
         }
 
@@ -629,13 +687,15 @@ namespace LastShutter
 
         void Update()
         {
+#if UNITY_EDITOR || (UNITY_ANDROID && !UNITY_EDITOR)
+            netSocket?.Poll(this);
+            if ((connected || connecting) && Time.realtimeSinceStartupAsDouble - lastHeard > 50)
+                OnNetClose("Connection timed out.");
 #if UNITY_EDITOR
-            editorSocket?.Poll(this);
             if (Input.GetKeyDown(KeyCode.F8) && !connected && !connecting && !active && !solo &&
                 (editorLobby || GameObject.Find("LAST SHUTTER | title")))
                 editorLobby = inLobby = !editorLobby;
-            if ((connected || connecting) && Time.realtimeSinceStartupAsDouble - lastHeard > 50)
-                OnNetClose("Connection timed out.");
+#endif
 #endif
             if (closeReason != null) { End(closeReason); return; }
             while (inbox.Count > 0)
@@ -689,10 +749,11 @@ namespace LastShutter
             self = null;
         }
 
+#if UNITY_EDITOR || (UNITY_ANDROID && !UNITY_EDITOR)
+        // One native socket serves the Editor test panel and the Android lobby
+        // sheet with exactly the same framing, role and seed handshake as the page.
+        NativeSocket netSocket;
 #if UNITY_EDITOR
-        // Desktop Editor uses exactly the same framing, role and seed handshake.
-        // This opt-in panel is intentionally absent in the standalone player.
-        EditorSocket editorSocket;
         bool editorLobby;
         string editorStatus = "", editorURL = "ws://127.0.0.1:8080/ws", editorRoom = "";
         void OnGUI()
@@ -721,8 +782,189 @@ namespace LastShutter
             GUILayout.Label(editorStatus);
             GUILayout.EndArea();
         }
+#endif
 
-        sealed class EditorSocket : IDisposable
+#if UNITY_ANDROID && !UNITY_EDITOR
+        // ---- In-app lobby sheet: the native counterpart of the page lobby ----
+        internal const string DefaultEndpoint = "wss://last-shutter-twin-wings.harisharraz02.workers.dev/ws";
+        bool lobbyWanted = true;
+        string androidNotice = "", androidRoom = "";
+        string androidName = "", androidCode = "", androidEndpoint = DefaultEndpoint;
+        bool androidFemale, androidAdvanced;
+        GUIStyle lbTitle, lbLabel, lbField, lbPill, lbNote;
+        float lbU;
+
+        void EnsureLobbyStyles()
+        {
+            if (lbTitle != null) return;
+            lbTitle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold, richText = false };
+            lbLabel = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, richText = false };
+            lbNote = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft, wordWrap = true, richText = false };
+            lbField = new GUIStyle(GUI.skin.textField) { alignment = TextAnchor.MiddleLeft };
+            lbPill = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, richText = false };
+        }
+
+        static readonly Color Ink24 = new Color(.05f, .06f, .075f, .94f);
+        static readonly Color Card24 = new Color(.10f, .12f, .13f, .96f);
+        static readonly Color Paper24 = new Color(.95f, .92f, .85f);
+        static readonly Color Tide24 = new Color(.16f, .55f, .52f);
+        static readonly Color Gold24 = new Color(.85f, .64f, .22f);
+        static readonly Color Danger24 = new Color(.72f, .12f, .07f);
+
+        void Fill24(Rect r, Color c)
+        {
+            GUI.color = c;
+            GUI.DrawTexture(r, TouchHud24.White(), ScaleMode.StretchFill);
+            GUI.color = Color.white;
+        }
+
+        bool Pill24(Rect r, string label, bool on, Color accent)
+        {
+            bool click = false;
+            var e = Event.current;
+            if (e != null && e.type == EventType.MouseDown && r.Contains(e.mousePosition)) { click = true; e.Use(); }
+            Fill24(r, on ? Gold24 : Card24);
+            Fill24(new Rect(r.x, r.y, 2.5f * lbU, r.height), on ? Paper24 : accent);
+            var text = new GUIContent(label);
+            lbPill.fontSize = Mathf.Max(11, Mathf.RoundToInt(15 * lbU));
+            lbPill.normal.textColor = on ? Ink24 : Paper24;
+            GUI.Label(new Rect(r.x + 6 * lbU, r.y, r.width - 12 * lbU, r.height), text, lbPill);
+            return click;
+        }
+
+        string StartPayload24(string role)
+        {
+            PlayerPrefs.SetString("LastShutter.Name.v1", androidName);
+            PlayerPrefs.SetString("LastShutter.Character.v1", androidFemale ? "female" : "male");
+            PlayerPrefs.SetString("LastShutter.Endpoint.v1", androidEndpoint);
+            PlayerPrefs.Save();
+            var session = new Session
+            {
+                role = role,
+                ws = androidEndpoint,
+                profile = new Profile { name = androidName, character = androidFemale ? "female" : "male" }
+            };
+            if (role == "guest") session.room = androidCode.Trim().ToUpperInvariant();
+            return JsonUtility.ToJson(session);
+        }
+
+        void OnGUI()
+        {
+            if (!AndroidLobbyVisible || active) return;
+            EnsureLobbyStyles();
+            float w = Screen.width, h = Screen.height;
+            lbU = Mathf.Clamp(Mathf.Min(w / 640f, h / 355f), 1.15f, 2.3f);
+            float u = lbU;
+            float pw = Mathf.Min(w - 30 * u, 620 * u);
+            float x = (w - pw) * .5f, y = 18 * u;
+            float ph = h - y - 18 * u;
+            GUI.color = Color.white;
+            GUI.DrawTexture(new Rect(0, 0, w, h), TouchHud24.White(), ScaleMode.StretchFill);
+            GUI.color = new Color(0, 0, 0, .8f);
+            GUI.DrawTexture(new Rect(0, 0, w, h), TouchHud24.White(), ScaleMode.StretchFill);
+            GUI.color = Color.white;
+            Fill24(new Rect(x, y, pw, ph), Ink24);
+            Fill24(new Rect(x, y, pw, 3 * u), Tide24);
+
+            float pad = 16 * u, row = 46 * u, cur = y + 14 * u;
+            Rect Line(float frac = 1f) { var r = new Rect(x + pad, cur, (pw - 2 * pad) * frac, row); cur += row + 9 * u; return r; }
+
+            lbTitle.fontSize = Mathf.Max(14, Mathf.RoundToInt(21 * u));
+            lbTitle.normal.textColor = Paper24;
+            GUI.Label(Line(), "LAST SHUTTER  |  TWIN WINGS", lbTitle);
+            cur -= 8 * u;
+
+            string status = connecting ? L10n.T("Connecting to the relay…", "Menyambung ke relay…")
+                : connected ? (host ? (ValidCode(room)
+                        ? L10n.T("Room ", "Bilik ") + room + L10n.T("  ·  waiting for your partner", "  ·  menunggu rakan anda")
+                        : L10n.T("Creating room…", "Mencipta bilik…"))
+                    : L10n.T("Joined room ", "Menyertai bilik ") + room)
+                : androidNotice;
+            lbNote.fontSize = Mathf.Max(11, Mathf.RoundToInt(14 * u));
+            lbNote.normal.textColor = string.IsNullOrEmpty(androidNotice) && !connected && !connecting ? Paper24 : (!connected && !connecting && androidNotice.Length > 0 ? Danger24 : Gold24);
+            if (!string.IsNullOrEmpty(status)) GUI.Label(Line(), status, lbNote); else cur += 6 * u;
+
+            int endings = 0, mask = PlayerPrefs.GetInt(EndingsPref, 0);
+            if ((mask & 1) != 0) endings++;
+            if ((mask & 2) != 0) endings++;
+            if ((mask & 4) != 0) endings++;
+            if ((mask & 8) != 0) endings++;
+            var info = new Rect(x + pad, cur, pw - 2 * pad, 24 * u);
+            lbLabel.fontSize = Mathf.Max(10, Mathf.RoundToInt(13 * u));
+            lbLabel.normal.textColor = Tide24;
+            GUI.Label(info, L10n.T("Co-op endings unlocked: ", "Penghujung co-op terbuka: ") + endings + "/4", lbLabel);
+            cur += 26 * u;
+
+            // Language + graphics row.
+            float hw = (pw - 2 * pad - 10 * u) * .5f;
+            if (Pill24(new Rect(x + pad, cur, hw, row), L10n.BM ? "Bahasa · BM" : "Language · EN", L10n.BM, Tide24))
+            {
+                L10n.SetBM(!L10n.BM);
+                TouchHud24.InvalidateLabels();
+                StartCoroutine(Reload(false));
+                return;
+            }
+            int q = PlayerPrefs.GetInt("ls.mobile.quality.v22", 1);
+            if (Pill24(new Rect(x + pad + hw + 10 * u, cur, hw, row),
+                L10n.T("Graphics: ", "Grafik: ") + (q == 0 ? L10n.T("Smooth", "Lancar") : q == 2 ? L10n.T("Detail", "Terperinci") : L10n.T("Balanced", "Seimbang")), q != 1, Tide24))
+            {
+                PlayerPrefs.SetInt("ls.mobile.quality.v22", (q + 2) % 3);
+                PlayerPrefs.Save();
+            }
+            cur += row + 9 * u;
+
+            // Name + character row.
+            lbLabel.fontSize = Mathf.Max(11, Mathf.RoundToInt(14 * u));
+            lbLabel.normal.textColor = Paper24;
+            GUI.Label(new Rect(x + pad, cur + 12 * u, 90 * u, row), L10n.T("Name", "Nama"), lbLabel);
+            lbField.fontSize = Mathf.Max(12, Mathf.RoundToInt(15 * u));
+            androidName = GUI.TextField(new Rect(x + pad + 88 * u, cur, pw - 2 * pad - 88 * u - hw - 10 * u, row), androidName, 24, lbField);
+            if (Pill24(new Rect(x + pad + pw - 2 * pad - hw, cur, hw, row), androidFemale ? L10n.T("Guard 02 · F", "Pengawal 02 · P") : L10n.T("Guard 01 · M", "Pengawal 01 · L"), androidFemale, Tide24))
+                androidFemale = !androidFemale;
+            cur += row + 9 * u;
+
+            // Solo / create row.
+            if (Pill24(Line(.5f), L10n.T("SOLO SHIFT", "SYIF SOLO"), false, Gold24) && !connected && !connecting)
+                InitSession(StartPayload24("solo"));
+            if (Pill24(new Rect(x + pad + hw + 10 * u, cur - row - 9 * u, hw, row), L10n.T("CREATE ROOM", "CIPTA BILIK"), false, Gold24) && !connected && !connecting)
+                InitSession(StartPayload24("host"));
+
+            // Join row.
+            lbLabel.normal.textColor = Paper24;
+            GUI.Label(new Rect(x + pad, cur + 12 * u, 130 * u, row), L10n.T("Invite code", "Kod jemputan"), lbLabel);
+            float codeW = 150 * u;
+            androidCode = GUI.TextField(new Rect(x + pad + 128 * u, cur, codeW, row), androidCode, 4, lbField).Trim().ToUpperInvariant();
+            if (Pill24(new Rect(x + pad + 128 * u + codeW + 10 * u, cur, hw, row), L10n.T("JOIN", "SERTAI"), false, Gold24) && !connected && !connecting)
+                InitSession(StartPayload24("guest"));
+            cur += row + 9 * u;
+
+            // Connected actions.
+            if (connected)
+            {
+                float bw = (pw - 2 * pad - 10 * u) * .5f;
+                if (host && seed > 0 && !reloading)
+                {
+                    if (Pill24(new Rect(x + pad, cur, bw, row), L10n.T("START SHIFT", "MULA SYIF"), true, Gold24)) BeginShift();
+                }
+                if (Pill24(new Rect(x + pad + bw + 10 * u, cur, bw, row), L10n.T("LEAVE ROOM", "KELUAR BILIK"), false, Danger24)) Leave();
+                cur += row + 9 * u;
+            }
+
+            // Advanced server row.
+            if (Pill24(Line(.6f), L10n.T("Server settings ▸", "Tetapan pelayan ▸"), androidAdvanced, Tide24)) androidAdvanced = !androidAdvanced;
+            if (androidAdvanced)
+            {
+                androidEndpoint = GUI.TextField(Line(), androidEndpoint, 256, lbField);
+                if (Pill24(Line(.35f), L10n.T("Save", "Simpan"), false, Tide24))
+                {
+                    PlayerPrefs.SetString("LastShutter.Endpoint.v1", androidEndpoint);
+                    PlayerPrefs.Save();
+                }
+            }
+        }
+#endif
+
+        sealed class NativeSocket : IDisposable
         {
             readonly ClientWebSocket socket = new ClientWebSocket();
             readonly CancellationTokenSource cancel = new CancellationTokenSource();

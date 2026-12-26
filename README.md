@@ -252,10 +252,22 @@ dotnet run --project Tests/TwinWings/TwinWingsProof.csproj --configuration Relea
 
 </details>
 
+### Android APK (v24, co-op included)
+
+The project also builds as a native Android app: IL2CPP ARM64, landscape, the in-app
+lobby sheet (`CoopNetClient` native socket), the v19-v23 touch shell ported to
+`TouchHud24`, the same Cloudflare relay protocol (Wire 22), and the v22 graphics
+presets. Builds run on GitHub Actions with `unityci/editor:ubuntu-6000.7.0f1-android-4`
+— no PC required: see **[MOBILE-ANDROID-GUIDE.md](MOBILE-ANDROID-GUIDE.md)**
+(one-time Unity Personal license activation, then run the *Android APK* workflow
+and download the APK artifact). Solo and 2-player co-op play identical to the web
+release; APK and browser builds can share a room.
+
 ### Further Reading
 
 - [Player guide, controls, and shift walkthrough (BM + EN)](Cloudflare/START-HERE.md)
 - [Phone play on trusted home Wi-Fi](Cloudflare/PHONE-WIFI.md)
+- [Android APK builds (phone-only walkthrough)](MOBILE-ANDROID-GUIDE.md)
 - [Cloudflare Worker, WebSocket protocol, and repacking guide](Cloudflare/ROOMS.md)
 - [v23 Solo Last Call and Field notes record](Verification/Twin-Wings-v23.md)
 - [v22 mobile graphics quality record](Verification/Twin-Wings-v22.md)

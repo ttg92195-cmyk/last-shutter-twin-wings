@@ -10,6 +10,10 @@ namespace LastShutter
 #if UNITY_WEBGL && !UNITY_EDITOR
             Active=TW19_UIReadMode()!=0;
             if(Active)TW19_UIArmAudio();
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            // The native app is always the phone layout. No browser audio policy
+            // to satisfy, so the DOM arm-audio bridge is intentionally absent.
+            Active=true;
 #endif
         }
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -44,7 +48,9 @@ namespace LastShutter
         [DllImport("__Internal")]static extern void TW21_UIObjective(string task,string meta,int stamina);
 #endif
         void MobileObjective21(string task,string meta,float stamina){
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if UNITY_ANDROID && !UNITY_EDITOR
+            TouchHud24.SetObjective(task,meta,Mathf.Clamp01(stamina));
+#elif UNITY_WEBGL && !UNITY_EDITOR
             int st=Mathf.RoundToInt(Mathf.Clamp01(stamina)*25);
             if(postedTask21==task && postedMeta21==meta && st==postedStamina21)return;
             postedTask21=task;postedMeta21=meta;postedStamina21=st;

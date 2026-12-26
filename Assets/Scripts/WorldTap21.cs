@@ -70,6 +70,14 @@ namespace LastShutter
 #if UNITY_WEBGL && !UNITY_EDITOR
             if(!MobileInput19.Active){twGesture21=0;return;}
             TW21_ReadTap(out var p);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            if(!MobileInput19.Active){twGesture21=0;return;}
+            TouchHud24.TapSample(out int pState,out int pGesture,out float pX,out float pY);
+            TouchFrame21 p=new TouchFrame21{state=pState,gesture=pGesture,x=pX,y=pY};
+#else
+            return;
+#endif
+#if UNITY_WEBGL || UNITY_ANDROID
             if(p.state==0){twGesture21=0;return;}
             if(!Optional17Usable || !view || cctv==null || cctv.Viewing || Time.unscaledTime<caseBookUntil ||
                 !CoopNetClient.AllowGameplay || (duo!=null && (!CoopNetClient.Active || CoopNetClient.LinkHeld || linkBarrierFrame==Time.frameCount))){

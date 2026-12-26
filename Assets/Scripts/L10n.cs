@@ -29,5 +29,20 @@ namespace LastShutter
         // Pairs are authored at each presentation boundary, never inferred
         // from incoming strings. Brand names, IDs and keys remain literal.
         internal static string T(string en, string ms) => BM && !string.IsNullOrEmpty(ms) ? ms : en;
+
+        // Native Android lobby owns the locale switch mid-session. RuntimeInitializeOnLoadMethod
+        // only runs once per app launch, so the flag itself must be updated before a scene reload.
+        internal static void SetBM(bool value)
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            // The browser lobby owns this preference through its own page state.
+            _ = value;
+#else
+            if (BM == value) return;
+            BM = value;
+            PlayerPrefs.SetString("LastShutter.Language", value ? "ms" : "en");
+            PlayerPrefs.Save();
+#endif
+        }
     }
 }

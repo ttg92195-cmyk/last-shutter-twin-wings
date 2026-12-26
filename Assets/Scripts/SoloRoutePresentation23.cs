@@ -39,6 +39,8 @@ namespace LastShutter
                 bool pressed=MobileInput19.Down(KeyCode.Q);
 #if UNITY_WEBGL && !UNITY_EDITOR
                 if(touch && TW23_RouteCommand()!=0)pressed=true;
+#elif UNITY_ANDROID && !UNITY_EDITOR
+                if(touch && TouchHud24.TakeRouteCommand())pressed=true;
 #endif
                 if(!touch && Input.GetMouseButtonDown(0) && hud.RouteButtonHit23(Input.mousePosition,phase23>=9,routeOpen23))pressed=true;
                 if(pressed)routeOpen23=!routeOpen23;
@@ -59,6 +61,8 @@ namespace LastShutter
 #if UNITY_WEBGL && !UNITY_EDITOR
             if((touch && map)||(prior>=0&&(prior&(1<<15))!=0))
                 TW23_RouteView(touch?status:0,L10n.BM?1:0,routePlace23,routeLead23,routeDetail23,routeTrip23);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+            TouchHud24.RouteView(touch?status:0,routePlace23,routeLead23,routeDetail23,routeTrip23);
 #endif
         }
         void DrawRouteMap23(){
