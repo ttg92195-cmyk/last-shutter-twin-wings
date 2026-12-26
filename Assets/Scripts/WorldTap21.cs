@@ -67,13 +67,18 @@ namespace LastShutter
         void TwRead21()
         {
             twTap21=twHold21=false; twHit21=default;
+            // Declared before the platform chain so the shared
+            // UNITY_WEBGL || UNITY_ANDROID block below always compiles:
+            // in the WebGL-editor context the chain itself takes the #else
+            // branch and returns, leaving p untouched (default → state 0).
+            TouchFrame21 p=default;
 #if UNITY_WEBGL && !UNITY_EDITOR
             if(!MobileInput19.Active){twGesture21=0;return;}
-            TW21_ReadTap(out var p);
+            TW21_ReadTap(out p);
 #elif UNITY_ANDROID && !UNITY_EDITOR
             if(!MobileInput19.Active){twGesture21=0;return;}
             TouchHud24.TapSample(out int pState,out int pGesture,out float pX,out float pY);
-            TouchFrame21 p=new TouchFrame21{state=pState,gesture=pGesture,x=pX,y=pY};
+            p=new TouchFrame21{state=pState,gesture=pGesture,x=pX,y=pY};
 #else
             return;
 #endif

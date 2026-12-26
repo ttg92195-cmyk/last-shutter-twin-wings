@@ -814,7 +814,7 @@ namespace LastShutter
         void Fill24(Rect r, Color c)
         {
             GUI.color = c;
-            GUI.DrawTexture(r, TouchHud24.White(), ScaleMode.StretchFill);
+            GUI.DrawTexture(r, TouchHud24.White(), ScaleMode.StretchToFill);
             GUI.color = Color.white;
         }
 
@@ -859,9 +859,9 @@ namespace LastShutter
             float x = (w - pw) * .5f, y = 18 * u;
             float ph = h - y - 18 * u;
             GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(0, 0, w, h), TouchHud24.White(), ScaleMode.StretchFill);
+            GUI.DrawTexture(new Rect(0, 0, w, h), TouchHud24.White(), ScaleMode.StretchToFill);
             GUI.color = new Color(0, 0, 0, .8f);
-            GUI.DrawTexture(new Rect(0, 0, w, h), TouchHud24.White(), ScaleMode.StretchFill);
+            GUI.DrawTexture(new Rect(0, 0, w, h), TouchHud24.White(), ScaleMode.StretchToFill);
             GUI.color = Color.white;
             Fill24(new Rect(x, y, pw, ph), Ink24);
             Fill24(new Rect(x, y, pw, 3 * u), Tide24);

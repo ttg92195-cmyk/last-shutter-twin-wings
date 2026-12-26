@@ -673,7 +673,7 @@ namespace LastShutter
         static void Fill(Rect r, Color c)
         {
             GUI.color = c;
-            GUI.DrawTexture(r, White(), ScaleMode.StretchFill);
+            GUI.DrawTexture(r, White(), ScaleMode.StretchToFill);
             GUI.color = Color.white;
         }
 
@@ -710,12 +710,12 @@ namespace LastShutter
         {
             float u = Mathf.Min(Screen.width / 640f, Screen.height / 355f);
             GUI.color = new Color(.3f, .34f, .36f, .5f);
-            GUI.DrawTexture(stickRect, Circle(), ScaleMode.StretchFill);
+            GUI.DrawTexture(stickRect, Circle(), ScaleMode.StretchToFill);
             GUI.color = Color.white;
             Vector2 c = stickRect.center + stickOffset;
             float nub = 50f * u;
             GUI.color = new Color(.95f, .92f, .85f, .75f);
-            GUI.DrawTexture(new Rect(c.x - nub * .5f, c.y - nub * .5f, nub, nub), Circle(), ScaleMode.StretchFill);
+            GUI.DrawTexture(new Rect(c.x - nub * .5f, c.y - nub * .5f, nub, nub), Circle(), ScaleMode.StretchToFill);
             GUI.color = Color.white;
             tipStyle.fontSize = Mathf.Max(9, Mathf.RoundToInt(12f * u));
             tipStyle.normal.textColor = new Color(.95f, .92f, .85f, .55f);
